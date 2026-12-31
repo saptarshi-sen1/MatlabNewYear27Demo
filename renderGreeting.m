@@ -51,6 +51,11 @@ phase=rand(600,1); speed=randi(3,600,1); pos=rand(600,1)*W;
 angle=rand(100,5)*2*pi; radius=65+85*rand(100,5);
 smooth=@(z) min(1,max(0,z)).^2.*(3-2*min(1,max(0,z)));
 % Precompute the horizontal positions. Story flakes keep the same x throughout.
+snowSize = [720 1280];
+if layout.portrait
+    snowSize = [1280 720];
+    pos = pos * 720/1280;
+end
 columns = pos;
 if layout.sway > 0
     swayPhase = rand(size(pos));
@@ -79,6 +84,7 @@ for f=0:N-1
             end
         end
     end
+    snow = zeros(snowSize,'single');
     % Three snow layers wrap vertically after whole trips down the screen.
     rotation = 0;
     if layout.sway > 0
@@ -88,14 +94,17 @@ for f=0:N-1
     for j=1:3
         ids=speed==j;
         xx = columns(ids);
-        yy=mod(phase(ids)+j*t/10,1)*740-10;
-        ice=ice+splat(xx,yy,.45*j)*(32+18*j);
+        yy = mod(phase(ids) + j*t/10, 1) * (snowSize(1)+20) - 10;
+        snow = snow + splat(xx,yy,.45*j,snowSize)*(32+18*j);
         if j==3
             for k=0:5
                 theta=k*pi/3+rotation+phase(ids)*9;
-                ice=ice+splat(xx+4*cos(theta),yy+4*sin(theta),.85)*26;
+                snow = snow + splat(xx+4*cos(theta),yy+4*sin(theta),.85,snowSize)*26;
             end
         end
+    end
+    if ~layout.portrait
+        ice = ice + snow;
     end
     % Dissolve the six into gold particles and gather them into a seven.
     mask=fixed+six*smooth(1-2*u)+seven*smooth(2*u-1);
@@ -114,7 +123,7 @@ for f=0:N-1
     lit=gold>4;
     frame(lit)=180+uint8(min(75,gold(lit)+ice(lit)*.22));
     if layout.portrait
-        frame = storyFrame(frame,base,pos,phase,speed,t);
+        frame = storyFrame(frame,base) + uint8(snow);
     end
     if f==0
         imwrite(frame,map,file,'gif','LoopCount',Inf,'DelayTime',.05);
@@ -129,18 +138,12 @@ frames=imread(file,'Frames',[1 30 59 85 145 200]);
 assert(size(frames,4)==6)
 end
 
-function portrait = storyFrame(frame,base,pos,phase,speed,t)
-% Extend the sky and snowbank with a second full-height snowfall layer.
+function portrait = storyFrame(frame,base)
+% Extend the sky and snowbank before adding full-height snow.
     portrait=zeros(1280,720,'uint8');
     portrait(401:1120,:)=frame(:,281:1000);
     portrait(1:400,:)=uint8(single(base(1,281:1000)).*single((1:400)'/400)+2);
     portrait(1121:end,:)=repmat(uint8(linspace(143,114,160)'),1,720);
-    for layer=1:3
-        pick=speed==layer;
-        px = pos(pick)*720/1280;
-        py=mod(phase(pick)+layer*t/10,1)*1290-5;
-        portrait=portrait+uint8(68*splat(px,py,.48*layer)');
-    end
 end
 
 function mask=letters(str,sizePx,y,font,spacing)
@@ -158,13 +161,15 @@ rgb=print(fig,'-RGBImage','-r0');
 mask=single(imresize(rgb(:,:,1),[720 1280]))/255;
 end
 
-function layer=splat(x,y,sigma)
-layer=zeros(720,1280,'single');
+function layer=splat(x,y,sigma,canvas)
+if nargin < 4
+    canvas = [720 1280];
+end
+layer = zeros(canvas,'single');
 for i=1:numel(x)
-    col=max(1,round(x(i))-4):min(1280,round(x(i))+4);
-    row=max(1,round(y(i))-4):min(720,round(y(i))+4);
+    col=max(1,round(x(i))-4):min(canvas(2),round(x(i))+4);
+    row=max(1,round(y(i))-4):min(canvas(1),round(y(i))+4);
     if isempty(row)||isempty(col), continue,end
     layer(row,col)=layer(row,col)+exp(-((col-x(i)).^2+(row'-y(i)).^2)/(2*sigma^2));
 end
 end
-
