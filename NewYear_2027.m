@@ -44,6 +44,9 @@ idx=randi(numel(a),3500,1); dest=randi(numel(c),3500,1);
 phase=rand(600,1); speed=randi(3,600,1); pos=rand(600,1)*W;
 angle=rand(100,5)*2*pi; radius=65+85*rand(100,5);
 smooth=@(z) min(1,max(0,z)).^2.*(3-2*min(1,max(0,z)));
+% Keep sway independent of height and limit lateral speed to 13% of fall speed.
+swayPhase=rand(size(pos));
+swayWidth=5+10*rand(size(pos));
 for f=0:N-1
     t=f/20;
     u=smooth((t-2)/1.8);
@@ -69,12 +72,12 @@ for f=0:N-1
     end
     for j=1:3
         ids=speed==j;
-        xx=pos(ids)+18*sin(2*pi*(t/10+phase(ids)));
+        xx=pos(ids)+swayWidth(ids).*sin(2*pi*(t/10+swayPhase(ids)));
         yy=mod(phase(ids)+j*t/10,1)*740-10;
         ice=ice+splat(xx,yy,.45*j)*(32+18*j);
         if j==3
             for k=0:5
-                theta=k*pi/3+t+phase(ids)*9;
+                theta=k*pi/3+2*pi*t/10+phase(ids)*9;
                 ice=ice+splat(xx+4*cos(theta),yy+4*sin(theta),.85)*26;
             end
         end
